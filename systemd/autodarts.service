@@ -1,0 +1,15 @@
+[Unit]
+Description=Autodarts dart detection service
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/autodarts
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGINT
+EnvironmentFile=-%h/.config/autodarts/autodarts.env
+
+[Install]
+WantedBy=default.target
