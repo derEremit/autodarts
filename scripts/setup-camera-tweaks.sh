@@ -7,7 +7,6 @@
 #   - USBFS memory increased (better bandwidth handling)
 #   - UVC bandwidth quirk (for direct-connected cameras)
 #   - USB power-on service (keeps USB devices powered)
-#   - Camera fix service (FPS bug workaround)
 #   - Autodarts config tweak (auto_distortion=false)
 
 set -e
@@ -29,7 +28,7 @@ ACTUAL_HOME=$(getent passwd "$ACTUAL_USER" | cut -d: -f6)
 echo "Applying tweaks for user: $ACTUAL_USER"
 echo ""
 
-echo "[1/7] Configuring USB kernel parameters..."
+echo "[1/6] Configuring USB kernel parameters..."
 # Add USB parameters to cmdline.txt if not present
 CMDLINE_FILE=""
 if [ -f /boot/firmware/cmdline.txt ]; then
@@ -62,7 +61,7 @@ if [ -n "$CMDLINE_FILE" ]; then
 fi
 
 echo ""
-echo "[2/7] Creating usbcore modprobe config..."
+echo "[2/6] Creating usbcore modprobe config..."
 cat > /etc/modprobe.d/usbcore.conf << 'EOF'
 # Autodarts USB camera optimizations
 # Disable USB autosuspend (prevents cameras from sleeping)
@@ -72,7 +71,7 @@ EOF
 echo "  Created: /etc/modprobe.d/usbcore.conf"
 
 echo ""
-echo "[3/7] Creating uvcvideo modprobe config..."
+echo "[3/6] Creating uvcvideo modprobe config..."
 cat > /etc/modprobe.d/uvcvideo.conf << 'EOF'
 # UVC camera bandwidth quirk
 # quirks=128 = UVC_QUIRK_FIX_BANDWIDTH
@@ -82,7 +81,7 @@ EOF
 echo "  Created: /etc/modprobe.d/uvcvideo.conf"
 
 echo ""
-echo "[4/7] Creating USB power-on service..."
+echo "[4/6] Creating USB power-on service..."
 cat > /etc/systemd/system/usb-power-on.service << 'EOF'
 [Unit]
 Description=Keep USB devices powered on
@@ -101,33 +100,7 @@ EOF
 echo "  Created: /etc/systemd/system/usb-power-on.service"
 
 echo ""
-echo "[5/7] Creating camera FPS fix service..."
-# This service provides a workaround for the FPS drop bug
-# It restarts autodarts if FPS drops are detected
-cat > /etc/systemd/system/fix-autodarts-cameras.service << 'EOF'
-[Unit]
-Description=Autodarts camera initialization fix
-After=autodarts.service
-Requires=autodarts.service
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-# Wait for autodarts to fully initialize
-ExecStartPre=/bin/sleep 10
-# Reset USB cameras to trigger re-initialization
-ExecStart=/bin/bash -c 'for dev in /sys/bus/usb/devices/*/authorized; do dir=$(dirname "$dev"); if [ -f "$dir/idVendor" ] && grep -q "0c45" "$dir/idVendor" 2>/dev/null; then echo 0 > "$dev" 2>/dev/null || true; sleep 0.5; echo 1 > "$dev" 2>/dev/null || true; fi; done'
-# Give cameras time to re-enumerate
-ExecStartPost=/bin/sleep 3
-
-[Install]
-WantedBy=multi-user.target
-EOF
-echo "  Created: /etc/systemd/system/fix-autodarts-cameras.service"
-echo "  Note: This targets Sonix cameras (VID 0c45)"
-
-echo ""
-echo "[6/7] Configuring autodarts settings..."
+echo "[5/6] Configuring autodarts settings..."
 AUTODARTS_CONFIG="$ACTUAL_HOME/.config/autodarts/config.toml"
 mkdir -p "$(dirname "$AUTODARTS_CONFIG")"
 
@@ -159,10 +132,9 @@ fi
 chown -R "$ACTUAL_USER:$ACTUAL_USER" "$(dirname "$AUTODARTS_CONFIG")"
 
 echo ""
-echo "[7/7] Enabling services..."
+echo "[6/6] Enabling services..."
 systemctl daemon-reload
 systemctl enable usb-power-on.service
-systemctl enable fix-autodarts-cameras.service
 
 # Start USB power service immediately (safe to run now)
 systemctl start usb-power-on.service || true
@@ -186,9 +158,8 @@ echo ""
 echo "  # UVC quirks (should be 128)"
 echo "  cat /sys/module/uvcvideo/parameters/quirks"
 echo ""
-echo "  # Services enabled"
+echo "  # Service enabled"
 echo "  systemctl is-enabled usb-power-on.service"
-echo "  systemctl is-enabled fix-autodarts-cameras.service"
 echo ""
 echo "If FPS issues persist after reboot:"
 echo "  1. Open autodarts config: http://hostname:3180/config"
